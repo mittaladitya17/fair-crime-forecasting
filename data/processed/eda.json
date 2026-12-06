@@ -1,0 +1,136 @@
+{
+ "chicago": {
+  "yearly": {
+   "2019": 240921,
+   "2020": 206118,
+   "2021": 202284,
+   "2022": 234705,
+   "2023": 260148,
+   "2024": 260636,
+   "2025": 226581
+  },
+  "dip2020_vs_2019": -0.144,
+  "corr_temp_citywide": 0.53,
+  "corr_lag1_y": 0.67,
+  "corr_lag4_y": 0.77,
+  "mean_y_bar": 3.08,
+  "mean_y_nobar": 1.8,
+  "share_cells_with_bar": 0.182,
+  "mean_y_by_income": {
+   "high": 1.68,
+   "low": 2.73,
+   "mid": 1.68
+  },
+  "mean_y_by_race": {
+   "asian": 1.21,
+   "black": 2.71,
+   "hispanic": 1.49,
+   "white": 1.8
+  },
+  "label_by_split": {
+   "test": {
+    "mean": 2.11,
+    "zero": 0.342
+   },
+   "train": {
+    "mean": 2.0,
+    "zero": 0.355
+   }
+  },
+  "summer_winter_ratio": 1.18,
+  "mae_lag1_test": 1.45,
+  "mae_lag4_test": 1.2,
+  "violent_share": 0.322,
+  "property_share": 0.443,
+  "n_features": 25
+ },
+ "nyc": {
+  "yearly": {
+   "2019": 426370,
+   "2020": 411153,
+   "2021": 449599,
+   "2022": 529977,
+   "2023": 551593,
+   "2024": 581773,
+   "2025": 548886
+  },
+  "dip2020_vs_2019": -0.036,
+  "corr_temp_citywide": 0.3,
+  "corr_lag1_y": 0.84,
+  "corr_lag4_y": 0.89,
+  "mean_y_bar": 6.66,
+  "mean_y_nobar": 2.64,
+  "share_cells_with_bar": 0.182,
+  "mean_y_by_income": {
+   "high": 2.45,
+   "low": 5.32,
+   "mid": 2.34
+  },
+  "mean_y_by_race": {
+   "asian": 2.43,
+   "black": 4.24,
+   "hispanic": 5.64,
+   "white": 2.29
+  },
+  "label_by_split": {
+   "test": {
+    "mean": 3.79,
+    "zero": 0.318
+   },
+   "train": {
+    "mean": 3.2,
+    "zero": 0.339
+   }
+  },
+  "summer_winter_ratio": 1.09,
+  "mae_lag1_test": 1.91,
+  "mae_lag4_test": 1.58,
+  "violent_share": 0.206,
+  "property_share": 0.44,
+  "n_features": 25
+ },
+ "seattle": {
+  "yearly": {
+   "2019": 60048,
+   "2020": 71005,
+   "2021": 66389,
+   "2022": 70674,
+   "2023": 65739,
+   "2024": 65958,
+   "2025": 57205
+  },
+  "dip2020_vs_2019": 0.182,
+  "corr_temp_citywide": 0.15,
+  "corr_lag1_y": 0.75,
+  "corr_lag4_y": 0.82,
+  "mean_y_bar": 3.47,
+  "mean_y_nobar": 0.89,
+  "share_cells_with_bar": 0.196,
+  "mean_y_by_income": {
+   "high": 0.87,
+   "low": 1.97,
+   "mid": 1.34
+  },
+  "mean_y_by_race": {
+   "asian": 1.73,
+   "black": 1.13,
+   "white": 1.36
+  },
+  "label_by_split": {
+   "test": {
+    "mean": 1.31,
+    "zero": 0.551
+   },
+   "train": {
+    "mean": 1.43,
+    "zero": 0.513
+   }
+  },
+  "summer_winter_ratio": 1.04,
+  "mae_lag1_test": 1.06,
+  "mae_lag4_test": 0.91,
+  "violent_share": 0.131,
+  "property_share": 0.709,
+  "n_features": 25
+ }
+}

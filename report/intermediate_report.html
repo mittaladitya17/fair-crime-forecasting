@@ -1,0 +1,120 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>CSE 881 Intermediate Report</title>
+<style>
+@page { size: letter; margin: 0.55in 0.65in; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.22; color: #000; margin: 0; }
+.course { text-align: center; font-size: 9.5pt; margin: 0; }
+h1 { font-size: 14pt; text-align: center; margin: 4pt 0 3pt; }
+.team { text-align: center; font-size: 9.5pt; margin: 0 0 4pt; }
+h2 { font-size: 11pt; margin: 7pt 0 2.5pt; border-bottom: 0.75pt solid #000; padding-bottom: 1pt; break-after: avoid; page-break-after: avoid; }
+p { margin: 0 0 3.5pt; text-align: justify; }
+ul, ol { margin: 0 0 3.5pt; padding-left: 15pt; }
+li { margin: 0 0 1.5pt; text-align: justify; }
+table { border-collapse: collapse; width: 100%; font-size: 8.7pt; margin: 2pt 0 4pt; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+th, td { border: 0.75pt solid #000; padding: 1.3pt 3pt; vertical-align: top; text-align: left; }
+th { background: #e8e8e8; }
+td.r, th.r { text-align: right; white-space: nowrap; }
+td.c, th.c { text-align: center; white-space: nowrap; }
+tr.total td { font-weight: bold; background: #f3f3f3; }
+.refs li { font-size: 8.7pt; margin: 0; }
+</style></head><body>
+
+<p class="course">Intermediate Project Report &middot; CSE 881 Data Mining, Fall 2026<br>Submitted November 1, 2026</p>
+<h1>Fair and Context-Aware Spatio-Temporal Crime Forecasting Across U.S. Cities</h1>
+<p class="team"><b>Authors:</b> Aditya Mittal (mittala5@msu.edu) &middot; Bhaavya Koneru (konerubh@msu.edu)</p>
+
+<h2>Project Summary (Abstract)</h2>
+<p>Crime clusters in space and time, so forecasts can help cities plan patrols and outreach, but models trained on police records can reinforce enforcement bias. This project builds a fairness-aware weekly crime forecasting system for Chicago, New York City, and Seattle. We have collected 5.82 million crime records (2019&ndash;2025) from the three cities' open-data APIs and fused them with NOAA weather, census data for 4,154 tracts, 47,298 OpenStreetMap points of interest, and public holidays. After cleaning and integration, each city is a panel of 500 m grid cells by week (2.17 million rows in total), labeled with the next week's crime count per cell. Next, we will implement our own self-exciting (Hawkes) point-process model with covariates and a fairness penalty, compare it with four baselines, and build an interactive web map of forecasts and fairness metrics.</p>
+
+<h2>1. Project Difficulty Rating &mdash; Hard, 5.0 Points</h2>
+<p>Our rating is unchanged from the proposal. The total stays above 4 even if one 0.5-point item is not awarded.</p>
+<table>
+<tr><th>Rubric item</th><th>How the project meets it</th><th class="c">Progress</th><th class="c">Score</th></tr>
+<tr><td>Data collection</td><td>Two scripts pull 5,822,739 crime records and four context sources from 7 public APIs, with paging and retries. No prepared or competition dataset is used.</td><td class="c">Done</td><td class="c">1</td></tr>
+<tr><td>Data preprocessing</td><td>Five heterogeneous sources joined for 3 cities: cleaning, a shared crime taxonomy, gridding, weekly aggregation, spatial joins, and missing values (Section 3).</td><td class="c">Done</td><td class="c">1</td></tr>
+<tr><td>Algorithm development</td><td>Our own NumPy Hawkes point-process model with covariates and a fairness penalty, fitted by EM, based on [8, 9]. No public code exists for this combination.</td><td class="c">Next</td><td class="c">1</td></tr>
+<tr><td>Ground truth labels</td><td>No labels are provided. We built next-week counts per cell and fused census data to label each cell's demographic and income group (Section 2.2).</td><td class="c">Done</td><td class="c">0.5</td></tr>
+<tr><td>Evaluation</td><td>3 city datasets and 4 baselines: historical average, KDE hotspots, XGBoost, LSTM.</td><td class="c">Planned</td><td class="c">0.5</td></tr>
+<tr><td>Prototype development</td><td>Interactive Flask + Leaflet web map: pick a city and week to see live forecasts, risk factors, and fairness metrics.</td><td class="c">Planned</td><td class="c">1</td></tr>
+<tr class="total"><td colspan="3">Overall rating</td><td class="c">5.0 (Hard)</td></tr>
+</table>
+
+<h2>2. Data Acquisition (Complete)</h2>
+<p>Our scripts <i>collect_crime.py</i> and <i>collect_context.py</i> downloaded everything on October 31, 2026 for January 1, 2019 to December 31, 2025 (325 MB raw). Raw files are stored as fixed snapshots, which makes every downstream result reproducible. NYC's 10-million-row history timed out at deep page offsets, so the script fetches it one year at a time; the total matches the API's own count exactly.</p>
+<p><b>2.1 Collected datasets.</b></p>
+<table>
+<tr><th>Dataset</th><th class="r">Rows</th><th>Fields kept</th></tr>
+<tr><td>Chicago crimes, 2001&ndash;present [1]</td><td class="r">1,687,302</td><td>id, date, primary type, description, location type, arrest, domestic, beat, district, community area, latitude/longitude</td></tr>
+<tr><td>NYPD complaints, historic [2]</td><td class="r">3,550,866</td><td>complaint id, occurrence date/time, report date, offense, law category (felony/misdemeanor/violation), borough, precinct, premises type, latitude/longitude</td></tr>
+<tr><td>Seattle SPD offenses [3]</td><td class="r">584,571</td><td>offense id, offense and report dates, NIBRS crime-against group, offense category and sub-category, NIBRS code, precinct, sector, beat, latitude/longitude</td></tr>
+<tr><td>NOAA daily weather [4] (O'Hare, Central Park, Sea-Tac)</td><td class="r">7,671</td><td>max/min temperature (&deg;C), precipitation and snowfall (mm); 2,557 days per city</td></tr>
+<tr><td>ACS 2020&ndash;2024 5-year census [5] and 2024 Gazetteer [6]</td><td class="r">4,154</td><td>per tract: population, median household income, poverty, housing vacancy, race and Hispanic origin; land area and internal-point location</td></tr>
+<tr><td>OpenStreetMap points of interest [7]</td><td class="r">47,298</td><td>transit stops (31,383), schools (5,062), parks (4,980), bars (3,724), liquor stores (1,219), rail stations (930). Places like these draw crowds and have been linked to crime [10].</td></tr>
+<tr><td>U.S. public holidays (Nager.Date API)</td><td class="r">117</td><td>date, name, national or regional flag</td></tr>
+</table>
+<p><b>Deviations from the proposal.</b> The Census API now requires a key, so we used Census Reporter, which serves the same ACS tables. We dropped the planned sports and event-calendar scraping, so national holidays are the only calendar feature.</p>
+
+<p><b>2.2 Target variable and fairness labels.</b> None of the sources provide a forecasting target; it is derived from the crime records. For grid cell <i>i</i> and week <i>t</i>, the label is <i>y</i><sub>i,t</sub> = the number of crimes in cell <i>i</i> during week <i>t</i>+1. It counts all 12 categories; violent and property counts are kept for sub-analyses. We chose 500 m cells and weekly steps as a trade-off. Smaller cells or daily steps would make most labels zero, while larger cells are too coarse to guide patrols. Even at this size, 35% / 33% / 52% of Chicago / NYC / Seattle cell-weeks have zero crimes. For fairness evaluation, we also built two group labels per cell from its nearest census tract: the majority racial/ethnic group, and the city income tercile (low, mid or high, about one-third of cells each).</p>
+
+<h2>3. Preprocessing Pipeline (Complete)</h2>
+<p><b>3.1 Data quality issues and fixes</b> (counts of affected records, values, tracts or cells):</p>
+<table>
+<tr><th>Issue</th><th class="r">Chicago</th><th class="r">NYC</th><th class="r">Seattle</th><th>Fix applied</th></tr>
+<tr><td>Duplicate record ids</td><td class="r">0</td><td class="r">2</td><td class="r">0</td><td>Dropped (kept first copy)</td></tr><tr><td>Outside the full-week window</td><td class="r">6,338</td><td class="r">11,489</td><td class="r">2,124</td><td>Dropped partial first and last weeks</td></tr><tr><td>Missing or zero coordinates</td><td class="r">27,956</td><td class="r">45</td><td class="r">0</td><td>Dropped (cannot be placed in a cell)</td></tr><tr><td>Redacted locations</td><td class="r">0</td><td class="r">0</td><td class="r">82,572</td><td>Dropped; Seattle hides most sex-offense and homicide locations, so these are under-counted</td></tr><tr><td>Coordinates outside the city</td><td class="r">4</td><td class="r">0</td><td class="r">3,396</td><td>Dropped (bounding-box check)</td></tr><tr><td>Non-crime records</td><td class="r">22</td><td class="r">0</td><td class="r">32,421</td><td>Dropped (e.g., Seattle code 999)</td></tr><tr><td>Distinct raw offense labels</td><td class="r">32</td><td class="r">70</td><td class="r">28</td><td>Mapped to 12 shared categories with ordered rules</td></tr><tr><td>Missing daily weather values</td><td class="r">0</td><td class="r">0</td><td class="r">7</td><td>Temperature interpolated; rain/snow set to 0</td></tr><tr><td>Tracts with no median income</td><td class="r">21</td><td class="r">125</td><td class="r">1</td><td>Filled with the city median</td></tr><tr><td>Sparse cells (&lt;10 crimes in 7 years)</td><td class="r">140</td><td class="r">145</td><td class="r">105</td><td>Removed (water, parks, city edges)</td></tr>
+</table>
+<p><b>3.2 Processing steps</b> (<i>preprocess.py</i>):</p>
+<ol>
+<li><b>Shared crime taxonomy.</b> The cities use 32, 70 and 28 labels; Chicago's &ldquo;BATTERY&rdquo; and NYC's &ldquo;ASSAULT 3&rdquo; both become <i>assault</i>. We map them to homicide, sex offense, robbery, assault, burglary, vehicle theft, theft, vandalism, drugs, weapons, fraud and other. &ldquo;Other&rdquo; is large in NYC (30%, mostly harassment), so we will also test a target without it.</li>
+<li><b>Grid and weeks.</b> We project coordinates to meters, assign each crime to a 500 m cell, and count crimes per Monday&ndash;Sunday week. Weeks with no crimes get 0.</li>
+<li><b>Integration.</b> We join weekly weather (mean temperatures, total rain and snow, rainy days) and holidays by week, and point-of-interest counts by cell. Census features come from the nearest tract; the median cell-to-tract distance is 0.37 / 0.25 / 0.52 km.</li>
+<li><b>No look-ahead.</b> History features use only past weeks: last week's count and the average of the previous 4 weeks. The label's own week never appears in the features. We split by time: 2019&ndash;2023 for training, 2024&ndash;2025 for testing. One limitation remains: census and OpenStreetMap data are single recent snapshots. They change slowly, but we will check how sensitive the results are to them.</li>
+</ol>
+<p><b>3.3 Resulting cell-week dataset.</b> One table per city with 25 features, the label, and 2 fairness group labels:</p>
+<table>
+<tr><th>Measure</th><th class="r">Chicago</th><th class="r">NYC</th><th class="r">Seattle</th></tr>
+<tr><td>Clean crime records</td><td class="r">1,652,982</td><td class="r">3,539,330</td><td class="r">464,058</td></tr><tr><td>Grid cells (500 m) &times; labeled weeks</td><td class="r">2,235 &times; 359</td><td class="r">2,891 &times; 359</td><td class="r">912 &times; 359</td></tr><tr><td>Rows: total (train / test)</td><td class="r">802,365 (572,160 / 230,205)</td><td class="r">1,037,869 (740,096 / 297,773)</td><td class="r">327,408 (233,472 / 93,936)</td></tr><tr><td>Label mean: train / test</td><td class="r">2.00 / 2.11</td><td class="r">3.20 / 3.79</td><td class="r">1.43 / 1.31</td></tr><tr><td>Label max; share of zero weeks</td><td class="r">277; 35.2%</td><td class="r">155; 33.3%</td><td class="r">120; 52.4%</td></tr><tr><td>Violent / property share of crimes</td><td class="r">32.2% / 44.3%</td><td class="r">20.6% / 44.0%</td><td class="r">13.1% / 70.9%</td></tr><tr><td>Cells by majority group (W / B / H / A)</td><td class="r">768 / 809 / 625 / 33</td><td class="r">1,382 / 575 / 584 / 350</td><td class="r">824 / 6 / 0 / 82</td></tr>
+</table>
+
+<h2>4. Exploratory Analysis</h2>
+<ul>
+<li><b>Persistence:</b> Next week's count correlates with the previous 4-week average at 0.77 / 0.89 / 0.82 (Chicago / NYC / Seattle). This supports a self-exciting model. Using that average as the forecast gives a test MAE of 1.20 / 1.58 / 0.91 crimes per cell-week, which is the first bar our model must beat.</li>
+<li><b>Concentration:</b> The top 5% of cells hold 21% / 27% / 34% of all crime, so hotspot metrics (hit rate, PAI) suit the task.</li>
+<li><b>Context effects:</b> Cells with at least one bar average 1.7&times; / 2.5&times; / 3.9&times; the weekly crime of cells without one. Citywide weekly crime correlates with temperature at 0.53 / 0.30 / 0.15.</li>
+<li><b>Fairness concern:</b> Low-income cells average 1.6&times; / 2.2&times; / 2.3&times; the recorded crime of high-income cells. An accuracy-only model will flag them more, so we need to separate real risk from over-flagging [11]. In Seattle only 6 cells are majority Black, so race-majority groups are too unbalanced there. We will use income terciles and continuous group shares instead.</li>
+<li><b>Temporal drift:</b> From 2019 to 2020, recorded crime changed by -14% / -4% / +18%. NYC's test-period mean (3.79) is above its training mean (3.20), so models must handle drift.</li>
+</ul>
+
+<h2>5. Plan and Schedule for Remaining Work</h2>
+<table>
+<tr><th>Window</th><th>Work item</th><th>Lead</th></tr>
+<tr><td>Nov 2 &ndash; Nov 15</td><td>Hawkes model with covariates and EM fitting in NumPy; validate on Chicago first</td><td>Aditya</td></tr>
+<tr><td>Nov 2 &ndash; Nov 15</td><td>Baselines: historical average, KDE hotspots, XGBoost, LSTM</td><td>Bhaavya</td></tr>
+<tr><td>Nov 16 &ndash; Nov 22</td><td>Fairness penalty; sweep its weight &lambda; and plot the accuracy&ndash;fairness trade-off</td><td>Aditya</td></tr>
+<tr><td>Nov 16 &ndash; Nov 29</td><td>All models on 3 cities: MAE, RMSE, hit rate, PAI, fairness gaps; error analysis (sparse cells, drift, crime type)</td><td>Both</td></tr>
+<tr><td>Nov 20 &ndash; Dec 5</td><td>Flask + Leaflet web prototype on precomputed forecasts; deploy publicly until Dec 22</td><td>Bhaavya</td></tr>
+<tr><td>Dec 1 &ndash; Dec 10</td><td>Slides emailed the day before; class presentation on Dec 8 or 10</td><td>Both</td></tr>
+<tr><td>Dec 8 &ndash; Dec 13</td><td>Final ACM-format report; code, data and README on GitHub</td><td>Both</td></tr>
+</table>
+
+<h2>6. Roles and Work Completed So Far</h2>
+<ul>
+<li><b>Aditya Mittal.</b> Co-wrote the proposal and presented the project motivation and modeling approach at the proposal meeting. Wrote <i>collect_crime.py</i> to download 5.82 million crime records from the Chicago, NYC and Seattle portals, with paging, retries, and the per-year NYC download, and checked the totals against each API's count. In <i>preprocess.py</i>, handled cleaning (duplicates, bad timestamps, missing, redacted and out-of-city coordinates, non-crime records) and built the shared 12-category crime taxonomy, the 500 m grid, and the weekly crime counts.</li>
+<li><b>Bhaavya Koneru.</b> Co-wrote the proposal and presented the data and evaluation plan at the proposal meeting. Wrote <i>collect_context.py</i> to collect NOAA weather, ACS census tables (through Census Reporter), Gazetteer tract locations, OpenStreetMap points of interest, and public holidays. In <i>preprocess.py</i>, handled data integration (weekly weather and holiday joins, point-of-interest counts, nearest-tract census features, missing-value filling), built the lag features, labels and fairness groups, made the time-based split, and ran the first-findings analysis.</li>
+</ul>
+
+<h2>Bibliography</h2>
+<ol class="refs">
+<li>City of Chicago. Crimes &ndash; 2001 to Present (ijzp-q8t2). Chicago Data Portal, Socrata API.</li>
+<li>New York City Police Department. NYPD Complaint Data Historic (qgea-i56i). NYC Open Data, Socrata API.</li>
+<li>Seattle Police Department. SPD Crime Data: 2008&ndash;Present (tazs-3rd5). Seattle Open Data, Socrata API.</li>
+<li>NOAA National Centers for Environmental Information. GHCN-Daily summaries, NCEI Access Data Service.</li>
+<li>U.S. Census Bureau. American Community Survey 2020&ndash;2024 5-year estimates, accessed through the Census Reporter API.</li>
+<li>U.S. Census Bureau. 2024 Gazetteer Files: Census Tracts.</li>
+<li>OpenStreetMap contributors. OpenStreetMap data via the Overpass API.</li>
+<li>G. O. Mohler, M. B. Short, P. J. Brantingham, F. P. Schoenberg, G. E. Tita. Self-exciting point process modeling of crime. <i>Journal of the American Statistical Association</i>, 106(493), 2011.</li>
+<li>G. Mohler, R. Raje, J. Carter, M. Valasik, J. Brantingham. A penalized likelihood method for balancing accuracy and fairness in predictive policing. <i>IEEE SMC</i>, 2018.</li>
+<li>H. Wang, D. Kifer, C. Graif, Z. Li. Crime rate inference with big data. <i>KDD</i>, 2016.</li>
+<li>K. Lum, W. Isaac. To predict and serve? <i>Significance</i>, 13(5), 2016.</li>
+</ol>
+</body></html>

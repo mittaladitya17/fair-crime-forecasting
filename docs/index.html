@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fair Crime Forecast Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --bg:#f7f7f5; --panel:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e0; --accent:#b4321e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { display:grid; grid-template-columns: 340px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:16px; overflow:auto; }
+  h1 { font-size:17px; margin:0 0 2px; }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:14px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; }
+  select, input[type=range] { width:100%; }
+  select { padding:6px; border:1px solid var(--line); border-radius:6px; background:#fff; font:inherit; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .seg button { flex:1; border:0; background:#fff; padding:7px 4px; font:inherit; font-size:12px; cursor:pointer; }
+  .seg button.on { background:var(--ink); color:#fff; }
+  table { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; font-variant-numeric: tabular-nums; }
+  th, td { padding:4px 3px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  h2 { font-size:13px; margin:18px 0 4px; }
+  .bars div { display:flex; align-items:center; gap:6px; font-size:12px; margin:3px 0; }
+  .bars span.b { height:10px; background:var(--accent); border-radius:2px; }
+  .note { font-size:11.5px; color:var(--muted); margin-top:10px; }
+  #map { height:100%; }
+  .muted-tiles { filter: grayscale(1) contrast(.85) brightness(1.08); }
+  .legend { background:#fff; padding:6px 8px; border-radius:6px; font-size:11px; box-shadow:0 1px 4px rgba(0,0,0,.2); }
+  .legend i { display:inline-block; width:12px; height:12px; margin-right:4px; vertical-align:-2px; }
+  @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; grid-template-rows: auto 70vh; height:auto; } aside { border-right:0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside>
+    <h1>Fair Crime Forecast Map</h1>
+    <div class="sub">Next-week crime forecasts on 500 m cells · CSE 881 project · test period 2024–2025</div>
+
+    <label for="city">City</label>
+    <select id="city">
+      <option value="chicago">Chicago</option>
+      <option value="nyc">New York City</option>
+      <option value="seattle">Seattle</option>
+    </select>
+
+    <label for="week">Forecast week: <b id="weeklabel"></b></label>
+    <input id="week" type="range" min="0" max="0" value="0">
+
+    <label>Layer</label>
+    <div class="seg" id="layer">
+      <button data-v="hawkes">Hawkes</button>
+      <button data-v="fair" class="on">Fair Hawkes</button>
+      <button data-v="actual">Actual</button>
+    </div>
+
+    <label><input type="checkbox" id="flagsonly"> Show only the top 10% flagged cells</label>
+
+    <h2>Flagged cells this week by income group</h2>
+    <div class="bars" id="bars"></div>
+
+    <h2>Test-period accuracy and fairness</h2>
+    <table id="metrics"></table>
+    <div class="note">Hit = share of next-week crime inside the top-10% flagged cells. Flag ratio = how many times more often a low-income cell is flagged than a high-income cell. Click a cell to see why it was forecast.</div>
+  </aside>
+  <div id="map"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const CENTER = { chicago:[41.84,-87.68], nyc:[40.71,-73.95], seattle:[47.61,-122.33] };
+const COLORS = ['#fff5eb','#fdd0a2','#fdae6b','#fd8d3c','#e6550d','#a63603'];
+const BREAKS = [0.5, 1, 2, 4, 8];
+const map = L.map('map', { preferCanvas:true }).setView(CENTER.chicago, 11);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution:'&copy; OpenStreetMap contributors', maxZoom:18, className:'muted-tiles' }).addTo(map);
+const legend = L.control({ position:'bottomright' });
+legend.onAdd = () => { const d = L.DomUtil.create('div','legend');
+  d.innerHTML = '<b>Crimes / week</b><br>' + COLORS.map((c,i)=>`<i style="background:${c}"></i>${i? '≥ '+BREAKS[i-1] : '< '+BREAKS[0]}`).join('<br>'); return d; };
+legend.addTo(map);
+
+let D = null, layer = 'fair', cache = {}, group = L.layerGroup().addTo(map), rects = [];
+const $ = id => document.getElementById(id);
+const color = v => COLORS[BREAKS.filter(b => v >= b).length];
+
+async function load(city) {
+  if (!cache[city]) cache[city] = await (await fetch(`data/${city}.json`)).json();
+  D = cache[city];
+  group.clearLayers(); rects = [];
+  const dlat = 250/110540;
+  D.cells.forEach((c, i) => {
+    const dlon = 250/(Math.cos(c.lat*Math.PI/180)*111320);
+    const r = L.rectangle([[c.lat-dlat, c.lon-dlon],[c.lat+dlat, c.lon+dlon]], { weight:0, fillOpacity:0.75 });
+    r.on('click', () => popup(i, r)); rects.push(r); r.addTo(group);
+  });
+  $('week').max = D.weeks.length - 1; $('week').value = D.weeks.length - 1;
+  map.setView(CENTER[city], city === 'nyc' ? 11 : 11);
+  renderMetrics(); render();
+}
+
+function values(w) {
+  const src = layer === 'actual' ? D.actual : D[layer];
+  return D.cells.map((_, i) => layer === 'actual' ? src[i][w] : src[i][w]/100);
+}
+function topFlags(w) {  // top 10% by the selected model (Actual layer uses Fair Hawkes flags)
+  const src = layer === 'hawkes' ? D.hawkes : D.fair;
+  const idx = D.cells.map((_, i) => i).sort((a, b) => src[b][w] - src[a][w]);
+  const f = new Set(idx.slice(0, Math.round(0.1 * D.cells.length))); return f;
+}
+function render() {
+  const w = +$('week').value; $('weeklabel').textContent = D.weeks[w];
+  const v = values(w), f = topFlags(w), only = $('flagsonly').checked;
+  rects.forEach((r, i) => {
+    const show = !only || f.has(i);
+    r.setStyle({ fillColor: color(v[i]), fillOpacity: show ? 0.78 : 0.05,
+                 weight: f.has(i) && only ? 0.6 : 0, color:'#5a1a0d' });
+  });
+  const groups = ['low','mid','high'], tot = {}, fl = {};
+  groups.forEach(g => { tot[g] = 0; fl[g] = 0; });
+  D.cells.forEach((c, i) => { tot[c.income]++; if (f.has(i)) fl[c.income]++; });
+  $('bars').innerHTML = groups.map(g => { const p = 100*fl[g]/tot[g];
+    return `<div><span style="width:44px">${g}</span><span class="b" style="width:${p*3}px"></span>${p.toFixed(1)}% of cells</div>`; }).join('');
+}
+function renderMetrics() {
+  const rows = ['HistAvg','KDE','XGBoost','LSTM','Hawkes','FairHawkes'];
+  $('metrics').innerHTML = '<tr><th>Model</th><th>MAE</th><th>Hit</th><th>Flag ratio</th></tr>' +
+    rows.filter(r => D.metrics[r]).map(r => { const m = D.metrics[r];
+      return `<tr><td>${r === 'FairHawkes' ? 'Fair Hawkes (η='+D.eta_fair+')' : r}</td><td>${m.MAE.toFixed(3)}</td><td>${(100*m.HitRate).toFixed(1)}%</td><td>${m.FlagRatio_low_high.toFixed(2)}×</td></tr>`; }).join('');
+}
+function popup(i, r) {
+  const w = +$('week').value, c = D.cells[i], h = x => (x/100).toFixed(2);
+  r.bindPopup(`<b>Cell ${c.id}</b> · week of ${D.weeks[w]}<br>
+    Income group: ${c.income} · majority group: ${c.race}<br>
+    Actual crimes: <b>${D.actual[i][w]}</b><br>
+    Hawkes forecast: ${h(D.hawkes[i][w])} · Fair Hawkes: <b>${h(D.fair[i][w])}</b><br>
+    <span style="color:#666">Fair forecast = background ${h(D.background[i][w])}
+    + self-excitation ${h(D.self[i][w])} + neighbors ${h(D.neighbors[i][w])}</span>`).openPopup();
+}
+$('city').onchange = e => load(e.target.value);
+$('week').oninput = render;
+$('flagsonly').onchange = render;
+document.querySelectorAll('#layer button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#layer button').forEach(x => x.classList.toggle('on', x === b));
+  layer = b.dataset.v; render(); });
+const start = new URLSearchParams(location.search).get('city') || 'chicago';
+$('city').value = start; load(start);
+</script>
+</body>
+</html>
