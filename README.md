@@ -3,7 +3,7 @@
 CSE 881 (Data Mining, Fall 2026) class project by Aditya Mittal and Bhaavya Koneru, Michigan State University.
 
 The project forecasts next-week crime counts on a 500 m grid for **Chicago, New York City and Seattle**. Its
-model is our own **spatio-temporal Hawkes (self-exciting) point process**, fitted by EM in NumPy. A **fairness
+model is a **spatio-temporal Hawkes (self-exciting) point process**, fitted by EM in NumPy. A **fairness
 penalty** inside the fitting keeps low-income neighborhoods from being flagged out of proportion. An
 interactive **Flask + Leaflet map** shows the forecasts.
 
@@ -24,7 +24,8 @@ interactive **Flask + Leaflet map** shows the forecasts.
 
 The flag ratio is how many times more often a low-income cell is flagged than a high-income cell (top 10% of
 cells each week); 1 means parity. Fair Hawkes uses η = 1 / 2 / 5,
-chosen on 2023 data (the last training year), never on test data.
+chosen on 2023 forecasts (the last training year). We switched to this rule after an earlier one, based on all
+training years, over-corrected on Chicago's test years.
 
 ## Repository layout
 
@@ -33,12 +34,14 @@ src/collect_crime.py      crime records 2019-2025 from the three Socrata APIs (p
 src/collect_context.py    NOAA weather, ACS census (Census Reporter), Gazetteer tracts, OSM POIs, holidays
 src/preprocess.py         cleaning, 12-category taxonomy, 500 m grid, weekly panel, joins, labels, split
 src/data.py               panel -> count matrices, neighbor sums, background covariates
-src/hawkes.py             our Hawkes model: EM (ECME step for the decay) + fairness penalty
+src/hawkes.py             the Hawkes model: EM (ECME step for the decay) + fairness penalty
 src/baselines.py          historical average, KDE, XGBoost, LSTM
 src/metrics.py            MAE/RMSE/deviance, hit rate, PAI, flag ratio, over-flagging
 src/run_experiments.py    fits everything, η sweep, writes results/<city>.json and app/data/<city>.json
+src/error_analysis.py     error breakdown and ablations, writes results/analysis_<city>.json
 src/make_figures.py       figures and results/summary.json
 app/                      Flask server (app.py) and Leaflet page (static/index.html)
+notebooks/                final_results.ipynb: sample run that refits all models and rebuilds the report tables
 docs/                     static copy of the map for GitHub Pages (python app/build_static.py)
 report/                   builders for the reports and slides
 ```
@@ -50,10 +53,24 @@ pip install -r requirements.txt
 python src/collect_crime.py            # ~1 GB raw download into data/raw/ (not in the repo)
 python src/collect_context.py
 python src/preprocess.py               # -> data/processed/panel_<city>.parquet (included in the repo)
-python src/run_experiments.py          # ~15-40 min per city on a laptop
+python src/run_experiments.py          # ~10-25 min per city on a laptop
+python src/error_analysis.py           # error breakdown and ablations
 python src/make_figures.py
 python app/app.py                      # http://localhost:8050
 ```
+
+The processed panels are in the repo, so you can skip the first three scripts. For a quick check, open
+[`notebooks/final_results.ipynb`](notebooks/final_results.ipynb), which already holds the output of a full run:
+
+```bash
+jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 notebooks/final_results.ipynb
+```
+
+## Use of AI assistance
+
+We used Claude (Anthropic) through Claude Code. It wrote most of the code in this repository, ran the experiments, and
+drafted the report and slides. We directed the work and take responsibility for its content. The method follows the
+published work cited in the report, mainly Mohler et al. (2011, 2015, 2018).
 
 ## Prototype
 

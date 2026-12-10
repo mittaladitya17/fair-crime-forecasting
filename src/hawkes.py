@@ -1,4 +1,4 @@
-"""Fairness-penalized spatio-temporal Hawkes model on a grid, fitted by EM. Our own NumPy code.
+"""Fairness-penalized spatio-temporal Hawkes model on a grid, fitted by EM, in NumPy.
 
 Discrete-time version of the self-exciting model of Mohler et al. (2011, 2015) on 500 m cells
 and weeks, with a log-linear covariate background and the accuracy-fairness penalty idea of
@@ -26,7 +26,7 @@ citywide average. The background M-step minimizes
 
 so eta = 0 is the plain maximum-likelihood model and a larger eta pulls the groups' predicted
 risk toward parity, which lowers how much more often the model flags low-income cells. The
-trade-off is chosen by sweeping eta and reading accuracy and disparity on held-out data.
+trade-off is chosen by sweeping eta and reading the disparity of the 2023 forecasts.
 """
 import numpy as np
 from scipy.optimize import minimize, minimize_scalar

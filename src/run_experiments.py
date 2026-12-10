@@ -72,8 +72,9 @@ def run(city):
               f"FlagRatio {s['FlagRatio_low_high']:.2f} OverFlag {s['OverFlag_low']:.2f} "
               f"(2023 OverFlag {s['val_OverFlag_low']:.2f}) ({time.time() - t0:.0f}s)", flush=True)
     res["hawkes_sweep"] = sweep
-    # operating point chosen WITHOUT test data: the smallest eta whose forecasts for the last training
-    # year (2023) flag low-income cells no more than their share of recorded crime (OverFlag <= 1)
+    # operating point: the smallest eta whose forecasts for the last training
+    # year (2023) flag low-income cells no more than their share of recorded crime (OverFlag <= 1). The rule reads only 2023, but we switched to it from an all-training-years rule
+    # after that one over-corrected on Chicago's test years.
     ok = [s["eta"] for s in sweep if s["val_OverFlag_low"] <= 1.0]
     eta_fair = ok[0] if ok else ETAS[-1]
     res["eta_fair"] = eta_fair

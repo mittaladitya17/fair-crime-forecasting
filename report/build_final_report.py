@@ -85,9 +85,9 @@ set_text(P_(9), "Data collection (1): two scripts pull 5.82 million crime record
                 "plus weather, census, points of interest and holidays from four more APIs. "
                 "Data preprocessing (1): cleaning, a 12-category shared crime taxonomy, 500 m gridding, weekly "
                 "aggregation, spatial joins and automated next-week labels for three cities (ground-truth labeling "
-                "counted here, following the instructor's feedback). Algorithm (1): our own NumPy implementation "
+                "counted here, following the instructor's feedback). Algorithm (1): a NumPy implementation "
                 "of a spatio-temporal Hawkes process with a covariate background and a fairness penalty, fitted by "
-                "EM, based on [10, 11, 12]; the code is in Appendix A. Evaluation (0.5): three city datasets and "
+                "EM, based on [10, 11, 12]; the code is in Appendix A and the use of AI assistance is described in Section 7. Evaluation (0.5): three city datasets and "
                 "four baselines. Prototype (1): interactive Flask + Leaflet forecast map. Total 4.5 points (> 4), "
                 "so Hard.")
 tbl1, tbl2 = doc.tables[0], doc.tables[1]
@@ -99,12 +99,12 @@ for row, name in zip(tbl1.rows[1:3], ["Aditya Mittal", "Bhaavya Koneru"]):
 remove(tbl1.rows[3]._tr)
 roles = {
     "Aditya Mittal": "Collected the crime data from the Chicago, NYC and Seattle portals; cleaning, the shared crime "
-                     "taxonomy, gridding and weekly counts; implemented the Hawkes model, its EM fitting and the "
-                     "fairness penalty; ran the fairness trade-off analysis; co-wrote the proposal, reports and "
+                     "taxonomy, gridding and weekly counts; the Hawkes model, its EM fitting and the fairness penalty "
+                     "(AI-assisted, see Section 7); ran the fairness trade-off analysis; co-wrote the proposal, reports and "
                      "slides; presented.",
     "Bhaavya Koneru": "Collected weather, census, point-of-interest and holiday data; data integration, features, "
-                      "labels, fairness groups and the time split; exploratory analysis; implemented the four "
-                      "baselines and the evaluation metrics; built the Flask + Leaflet prototype; co-wrote the "
+                      "labels, fairness groups and the time split; exploratory analysis; the four baselines, the "
+                      "evaluation metrics and the Flask + Leaflet prototype (AI-assisted, see Section 7); co-wrote the "
                       "proposal, reports and slides; presented.",
 }
 for row, (name, txt) in zip(tbl2.rows[1:3], roles.items()):
@@ -119,7 +119,10 @@ for i in (21, 22, 25, 26, 29, 30, 31, 32):  # fewer blank lines so the cover sta
 set_text(P_(34), "Fair and Context-Aware Spatio-Temporal Crime Forecasting Across U.S. Cities")
 aff = "Dept. of Computer Science and Engineering\nMichigan State University\nEast Lansing, MI, USA"
 for a_i, (name, mail) in zip((36, 39), [("Aditya Mittal", "mittala5@msu.edu"), ("Bhaavya Koneru", "konerubh@msu.edu")]):
-    set_text(P_(a_i), name)
+    if a_i == 39:  # keep the template's column break in front of the second author
+        P_(a_i).runs[-1].text = name
+    else:
+        set_text(P_(a_i), name)
     set_text(P_(a_i + 1), aff)
     set_text(P_(a_i + 2), mail)
 for i in (42, 43, 44):
@@ -134,7 +137,7 @@ abstract = (
     f"forecasting system for Chicago, New York City and Seattle from {recs / 1e6:.2f} million crime records "
     "(2019–2025) fused with weather, census, point-of-interest and holiday data, giving "
     f"{rows / 1e6:.2f} million cell-weeks on a 500 m grid. Our model is a spatio-temporal Hawkes (self-exciting) "
-    "process with a covariate background, implemented from scratch in NumPy and fitted by "
+    "process with a covariate background, implemented in NumPy and fitted by "
     "expectation–maximization. Fairness is enforced inside the fitting: the background step maximizes the "
     "likelihood minus a penalty on the gap in predicted risk between low-, middle- and high-income cells. On "
     f"2024–2025 test data the Hawkes model lowers MAE by {j(gain, '{:.1f}')}% relative to a moving average and "
@@ -274,6 +277,7 @@ def table(data, widths, size=7, cap=None, bold_rows=(), header=True):
             run = cp.add_run(str(val))
             run.font.size = Pt(size)
             run.bold = (header and r == 0) or r in bold_rows
+            cp.paragraph_format.keep_with_next = r < len(data) - 1
             edges = {}
             if r == 0:
                 edges["top"] = {"sz": 8}
@@ -286,6 +290,86 @@ def table(data, widths, size=7, cap=None, bold_rows=(), header=True):
     spacer = para("", "Normal", space_after=4)
     spacer.paragraph_format.line_spacing = Pt(6)
     return t
+
+
+def algorithm():
+    """Pseudocode box for the penalized EM fit."""
+    steps = [
+        ("Algorithm 1. EM for the fairness-penalized Hawkes model", 0, True),
+        ("Input: counts Y, neighbor sums YN, covariates x, income groups g, penalty η", 0, False),
+        ("Output: β, θs, θn, r", 0, False),
+        ("1:  β ← (log(0.3 · mean of Y), 0, …, 0);  θs ← 0.6;  θn ← 0.05;  r ← 0.8", 0, False),
+        ("2:  repeat 150 times, over training cell-weeks (i,t) with y = Y[i,t+1]:", 0, False),
+        ("3:  φ ← Σk gk(r) Y[i,t−k];   φN ← Σk gk(r) YN[i,t−k]", 1, False),
+        ("μ ← exp(β·x);   λ ← μ + θs φ + θn φN", 2, False),
+        ("E-step:  B ← y μ/λ;  Os ← y θs φ/λ;  On ← y θn φN/λ", 1, False),
+        ("4:  M-step:  r ← argmax of Σ (y log λ(r) − λ(r));  recompute φ, φN", 1, False),
+        ("5:  θs ← Σ Os / Σ φ;  θn ← Σ On / Σ φN", 1, False),
+        ("6:  β ← argmin of −(1/n) Σ (B log μ − μ) + η Σg (log mg − log m)²", 1, False),
+        ("by L-BFGS; mg, m: group and city means of μ + θs φ + θn φN", 2, False),
+        ("7:  forecast λ[i,t+1] for the test weeks; flag the top 10% of cells each week", 0, False),
+    ]
+    for k, (line, depth, bold) in enumerate(steps):
+        p = para([(line, {"b": bold})], "Normal", size=7.5, space_after=0 if k < len(steps) - 1 else 6,
+                 keep=k < len(steps) - 1)
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.left_indent = Inches(0.17 * (depth + 1))
+        p.paragraph_format.first_line_indent = Inches(-0.17)
+        edges = {0: ["top", "bottom"], len(steps) - 1: ["bottom"]}.get(k, [])
+        if edges:
+            b = OxmlElement("w:pBdr")
+            for e in edges:
+                el = OxmlElement(f"w:{e}")
+                for a, v in (("val", "single"), ("sz", "6"), ("space", "1"), ("color", "000000")):
+                    el.set(qn(f"w:{a}"), v)
+                b.append(el)
+            pPr = p._p.get_or_add_pPr()
+            ref = next((pPr.find(qn(t)) for t in ("w:shd", "w:tabs", "w:spacing", "w:ind", "w:jc")
+                        if pPr.find(qn(t)) is not None), None)
+            ref.addprevious(b) if ref is not None else pPr.append(b)
+
+
+def error_analysis():
+    A = {c: json.loads((ROOT / "results" / f"analysis_{c}.json").read_text()) for c in C3}
+    each = lambda f, fmt="{:.2f}": j([f(A[c]) for c in C3], fmt)  # noqa: E731
+    h2("Error Analysis")
+    text("*Why does the model make mistakes?* Even a perfect forecast of the rate λ would miss the exact count, because "
+         "counts vary randomly around their rate. If the counts were Poisson with the forecast rates, the expected MAE "
+         f"would be {each(lambda a: a['poisson_floor'])}. The actual MAE is {each(lambda a: a['MAE'])}, so about "
+         f"{each(lambda a: 100 * a['poisson_floor'] / a['MAE'], '{:.0f}')}% of it is what chance alone would produce. "
+         "This helps explain why all learned models end up so close together. The squared errors are "
+         f"{each(lambda a: a['dispersion'], '{:.1f}')} times what a Poisson model expects, so counts are burstier than "
+         "the model assumes; a negative binomial likelihood may describe them better. Table 7 shows that the gap "
+         "above the Poisson level grows with how busy a cell is. Quiet cells are close to it, but hard in relative terms: their "
+         "counts are mostly zeros and ones.")
+    lv = ["quiet (bottom 50%)", "middle (50-90%)", "busy (top 10%)"]
+    table([["MAE / Poisson level", "Chicago", "NYC", "Seattle"]] + [
+        [k.capitalize().replace("50-90", "50–90"), *(f"{A[c]['by_level'][k]['MAE']:.2f} / {A[c]['by_level'][k]['floor']:.2f}" for c in C3)] for k in lv]
+        + [["Share of error, busy", *(f"{100 * A[c]['by_level'][lv[2]]['error_share']:.0f}%" for c in C3)]],
+        [1.2, 0.7, 0.7, 0.7], cap="Table 7. Hawkes test error by how busy a cell was in training.")
+    text("*Which inputs matter?* We refitted the Hawkes model without one input at a time (Table 8). Removing weather, "
+         "census, points of interest and holidays changes MAE by at most 0.1%, and removing the neighbor term by at most "
+         "0.2%. Removing the 52-week level costs 0.3–0.5%, because the own-cell kernel can partly replace it. A "
+         "cell's own history already reflects its places and population, so the context adds almost nothing to "
+         "accuracy. The income data are still needed to define the groups and for the fairness penalty.")
+    ab = [("Full model", "full"), ("No context covariates", "no_context"), ("No neighbor term", "no_neighbors"),
+          ("No 52-week level", "no_longrun")]
+    table([["MAE (hit rate)", "Chicago", "NYC", "Seattle"]] + [
+        [n, *(f"{A[c]['ablation'][k]['MAE']:.3f} ({100 * A[c]['ablation'][k]['HitRate']:.1f}%)" for c in C3)]
+        for n, k in ab], [1.1, 0.75, 0.75, 0.75], cap="Table 8. Ablations of the Hawkes model (η = 0).")
+    text("*Why does Fair Hawkes lose count accuracy?* The penalty lowers forecasts in low-income cells (Seattle: "
+         f"{A['seattle']['by_income']['low']['hawkes']:.2f} to {A['seattle']['by_income']['low']['fair']:.2f} crimes per "
+         f"cell-week, actual {A['seattle']['by_income']['low']['actual']:.2f}) and raises them in high-income cells "
+         f"({A['seattle']['by_income']['high']['hawkes']:.2f} to {A['seattle']['by_income']['high']['fair']:.2f}, actual "
+         f"{A['seattle']['by_income']['high']['actual']:.2f}). Most of the added error is in high-income cells, where MAE "
+         f"rises from {each(lambda a: a['by_income']['high']['MAE'])} to "
+         f"{each(lambda a: a['by_income']['high']['MAE_fair'])}. The city total is also over-predicted, by "
+         f"{each(lambda a: 100 * (a['total_ratio']['fair'] - 1), '{:.0f}')}%. As a remedy we scaled all fair forecasts by "
+         "one factor per city, learned on 2023. This leaves the flags unchanged and lowers MAE from "
+         f"{each(lambda a: a['MAE_fair'], '{:.3f}')} to {each(lambda a: a['fair_rescaled']['MAE'], '{:.3f}')}, which removes "
+         f"{each(lambda a: 100 * (a['MAE_fair'] - a['fair_rescaled']['MAE']) / (a['MAE_fair'] - a['MAE']), '{:.0f}')}% of "
+         "the extra error. The rest is the cost of moving predicted risk between groups. The other tables use the "
+         "unscaled forecasts.")
 
 
 # ================================================================== 1 INTRODUCTION
@@ -305,7 +389,7 @@ text("Two things make the task hard. First, the data are heterogeneous. Each cit
      "Ensign et al. [15].")
 text(f"In this project we collect {recs / 1e6:.2f} million crime records from the open-data portals of Chicago, "
      "New York City and Seattle and fuse them with four context sources into a cell-by-week panel on a 500 m grid. "
-     "We then implement our own spatio-temporal Hawkes process, a self-exciting point process in which each "
+     "We then implement a spatio-temporal Hawkes process, a self-exciting point process in which each "
      "crime temporarily raises the expected crime in its own cell and in neighboring cells, on top of a background "
      "rate driven by census, points of interest, weather and the calendar. We fit it by expectation–maximization "
      "(EM) [13, 16]. To answer the question of how fairness is *enforced*, not just measured, we add a fairness "
@@ -319,14 +403,14 @@ text(f"Our Hawkes model lowers test MAE by {j(gain, '{:.1f}')}% (Chicago / NYC /
      f"by {j([-h for h in hit_cost], '{:.1f}')} percentage points. The main contributions are:")
 bullet("an automated pipeline that collects and integrates seven public sources for three cities into a "
        f"{rows / 1e6:.2f}-million-row cell-week dataset with next-week labels and fairness group labels;")
-bullet("a from-scratch NumPy implementation of a grid-based spatio-temporal Hawkes process with covariates, "
+bullet("a NumPy implementation of a grid-based spatio-temporal Hawkes process with covariates, "
        "fitted by EM (Appendix A);")
-bullet("an in-model fairness penalty with an exact gradient, and a rule for choosing its weight from training "
-       "data only;")
+bullet("an in-model fairness penalty with an exact gradient, and a rule for choosing its weight from the last "
+       "training year;")
 bullet("a comparison with four baselines on three cities using accuracy, hotspot and fairness metrics, and an "
        "interactive web map of the forecasts.")
 text("Section 2 reviews related work, Section 3 states the problem, Section 4 describes the data and methods, "
-     "Section 5 reports the experiments, and Section 6 concludes.")
+     "Section 5 reports the experiments, Section 6 concludes, and Section 7 describes how AI assistance was used.")
 
 # ================================================================== 2 RELATED WORK
 h1("Related Work")
@@ -362,8 +446,8 @@ text("Each city is divided into square cells of 500 m and time into Monday–Sun
      "the expected count λ", ("i,t+1", {"sub": True, "i": True}), " for every cell. These are next-week forecasts, "
      "rolled forward through the test period. Each week, a fixed budget of the top 10% of cells by forecast is "
      "*flagged*, which stands in for where patrols or services would go.")
-text("Accuracy is measured by the mean absolute error (MAE), root mean squared error (RMSE) and mean Poisson "
-     "deviance of the counts, and by the hit rate (the share of next week's crimes that fall in flagged cells) and "
+text("Accuracy is measured by the mean absolute error (MAE) and root mean squared error (RMSE) of the "
+     "counts, and by the hit rate (the share of next week's crimes that fall in flagged cells) and "
      "the predictive accuracy index PAI = hit rate ÷ share of area flagged [17]. For fairness, each cell has a "
      "group *g*(*i*) ∈ {low, mid, high}, its city income tercile. We report the *flag ratio*, the flag rate of "
      "low-income cells divided by that of high-income cells, and *over-flagging*, the low-income group's share "
@@ -373,6 +457,8 @@ text("Accuracy is measured by the mean absolute error (MAE), root mean squared e
 
 # ================================================================== 4 METHODOLOGY
 h1("Methodology")
+text("Figure 1 summarizes all steps, from data collection to the evaluation and the web map.")
+figure(FIG / "pipeline.png", 2.75, "Figure 1. Steps of the project.")
 h2("Data Collection")
 text("Two Python scripts download all data through public APIs. *collect_crime.py* pages through the Socrata APIs "
      "of the Chicago Data Portal (Crimes 2001–present) [1], NYC Open Data (NYPD Complaint Data Historic) [2] and "
@@ -381,7 +467,7 @@ text("Two Python scripts download all data through public APIs. *collect_crime.p
      "a time; the merged total matches the API's own count. *collect_context.py* downloads daily NOAA GHCN weather "
      "for O'Hare, Central Park and Sea-Tac [4], ACS 2020–2024 5-year tables for every census tract through "
      "Census Reporter [5], tract locations from the 2024 Gazetteer [6], six types of points of interest from "
-     "OpenStreetMap via the Overpass API [7], and U.S. public holidays from the Nager.Date API. All data cover "
+     "OpenStreetMap via the Overpass API [7], and U.S. public holidays from the Nager.Date API [8]. All data cover "
      "January 2019 to December 2025.")
 table([["Source", "Records", "Fields used"],
        ["Chicago crimes [1]", f"{ST['chicago']['raw_records']:,}", "date, offense, location type, lat/lon"],
@@ -454,8 +540,10 @@ text("If we knew, for each crime, whether it came from the background or was tri
      "[25], which, like EM, never decreases the likelihood. We first used a plain EM grid update for *r*, but "
      "it moved *r* by less than the grid spacing at each iteration and stalled at its starting value. The first "
      "12 weeks are a burn-in, and 150 iterations are run. Without the penalty, the log-likelihood rises at every "
-     "iteration (Figure 4). All of this is our own NumPy code (Appendix A); only the L-BFGS and scalar search "
-     "routines come from SciPy.")
+     "iteration (Figure 5), although it is still rising very slightly at iteration 150. Algorithm 1 gives the "
+     "pseudocode, with the fairness penalty of Section 4.5 in step 6. The code is NumPy (Appendix A); the L-BFGS "
+     "and scalar search routines come from SciPy.")
+algorithm()
 h2("Fairness Penalty: How Fairness Is Enforced")
 text("Our intermediate report only measured fairness. Here fairness is built into the model's objective. For "
      "income group *g*, let *m*", ("g", {"sub": True, "i": True}), " be the average predicted intensity λ over "
@@ -471,11 +559,13 @@ text("The first term is the usual likelihood. The second is zero when all groups
      "penalty of Mohler et al. [12] applied to income terciles. We use income rather than race because "
      "race-majority groups are very unbalanced in Seattle (6 majority-Black cells), and we report race-group "
      "results as a secondary check.")
-text("*Choosing η without test data.* We fit the model for η ∈ {0, 0.1, 0.25, 0.5, 1, 2, 5} and choose the "
+text("*Choosing η.* We fit the model for η ∈ {0, 0.1, 0.25, 0.5, 1, 2, 5} and choose the "
      "smallest η whose forecasts for the most recent training year (2023) give low-income cells a share of flags no "
      "larger than their share of recorded crime (over-flagging ≤ 1). We use the last training year rather than all "
      "five because the disparity drifts over time; in Chicago, a rule based on 2019–2023 picked a penalty that "
-     "over-corrected in later years. This gives η = " + " / ".join(f"{EF[c]:g}" for c in C3) +
+     "over-corrected in later years. The rule itself reads only 2023 forecasts, but we switched to it after seeing "
+     "the first rule over-correct on Chicago's test years, so the test data did influence this one design choice. "
+     "This gives η = " + " / ".join(f"{EF[c]:g}" for c in C3) +
      " for Chicago / NYC / Seattle (the *Fair Hawkes* model). The whole curve is reported in Section 5.")
 h2("Baselines")
 bullet("*Historical average*: the mean count of the last 4 weeks in the cell.")
@@ -486,7 +576,7 @@ bullet("*XGBoost* [21]: 400 trees of depth 6 with a Poisson objective, on lags 0
 bullet("*LSTM* [22]: a 32-unit LSTM over the last 16 weeks of log own and neighbor counts, joined with the "
        "covariates and trained with a Poisson loss (PyTorch, 4 epochs, 400k training rows).")
 h2("Prototype")
-text("A Flask application serves a Leaflet map (app/ in the repository). The user picks a city and any test "
+text("A Flask application serves a Leaflet map [9] (app/ in the repository). The user picks a city and any test "
      "week, switches between the accuracy-only model, the fair model and actual counts, and can show only the "
      "top 10% flagged cells. Bars show the share of each income group flagged that week. Clicking a cell shows "
      "its forecast split into background, self-excitation and neighbor parts. Forecasts are precomputed by "
@@ -500,21 +590,23 @@ text(f"Data: the three panels of Table 2 (train 2019–2023, test 2024–2025, {
      "cells × 104 test weeks). Every model forecasts week *t*+1 using data up to week *t* only. Metrics are those of "
      "Section 3, with the top 10% of cells flagged each week. Platform: Apple M2 laptop with 16 GB RAM, macOS; "
      "Python 3.11 with NumPy 1.26, pandas 1.5, SciPy 1.13, XGBoost 1.7, PyTorch 2.11, Flask 2.2 and Leaflet 1.9. "
-     "One Hawkes fit takes about 15 s (Seattle) to 3 min (NYC). The whole pipeline, run_experiments.py, "
-     "reproduces every number here.")
+     "One Hawkes fit takes 20 s (Seattle) to about 2 min (NYC), and up to 5 min with the penalty. "
+     "run_experiments.py and error_analysis.py produce the numbers below, and notebooks/final_results.ipynb is a "
+     "sample run that refits all models.")
 h2("Experimental Results")
 text(f"*Prototype URL:* {SITE_URL} (code: {REPO_URL}).")
 mae_rows = [["MAE / RMSE", "Chicago", "NYC", "Seattle"]] + [
     [ML[m], *(f"{T[m][c]['MAE']:.3f} / {T[m][c]['RMSE']:.2f}" for c in C3)] for m in MODELS]
-table(mae_rows, [1.05, 0.75, 0.75, 0.75], cap="Table 3. Test-period count accuracy (lower is better).",
+table(mae_rows, [1.05, 0.75, 0.75, 0.75], cap="Table 3. Test-period count accuracy (lower is better; our accuracy-only model in bold).",
       bold_rows=(5,))
-text("*Accuracy.* Table 3 and Figure 1 compare count accuracy. All learned models beat the historical average. "
+text("*Accuracy.* Table 3 and Figure 2 compare count accuracy. XGBoost, the LSTM and the Hawkes model beat the historical average in every city. "
      f"Our Hawkes model lowers MAE by {j(gain, '{:.1f}')}% and is within "
      f"{max(abs(hw[c]['MAE'] - T['XGBoost'][c]['MAE']) / T['XGBoost'][c]['MAE'] for c in C3) * 100:.1f}% of "
      "XGBoost in every city, while using one background coefficient vector and three triggering parameters. "
      "KDE smooths the map over space, which helps where crime is spread out (Chicago) and hurts where it is "
-     "sharply concentrated (Seattle).")
-figure(FIG / "accuracy.png", 3.3, "Figure 1. Test MAE relative to the historical average.")
+     "sharply concentrated (Seattle). Fair Hawkes still beats the historical average in Chicago but is about 11% "
+     "worse in NYC and Seattle; Section 5.3 looks at why.")
+figure(FIG / "col_accuracy.png", 2.9, "Figure 2. Test MAE relative to the historical average.")
 hit_rows = [["Hit rate (PAI)", "Chicago", "NYC", "Seattle"]] + [
     [ML[m], *(f"{100 * T[m][c]['HitRate']:.1f}% ({T[m][c]['PAI']:.2f})" for c in C3)] for m in MODELS]
 table(hit_rows, [1.05, 0.75, 0.75, 0.75], cap="Table 4. Share of next-week crime in the top 10% of cells.",
@@ -535,12 +627,12 @@ text("*Fairness.* Without the penalty, every model flags low-income cells far mo
      f"{per('Hawkes', 'OverFlag_low')}). With the selected η, Fair Hawkes brings the flag ratio to "
      f"{per('FairHawkes', 'FlagRatio_low_high')} and over-flagging to {per('FairHawkes', 'OverFlag_low')}. "
      f"The cost is {j([-h for h in hit_cost], '{:.1f}')} points of hit rate and "
-     f"{j(mae_cost, '{:+.1f}')}% MAE. Figure 2 shows the full trade-off as η grows. The curves are flat at "
-     "first: much of the disparity can be removed before the hit rate drops noticeably. Figure 3 shows the "
+     f"{j(mae_cost, '{:+.1f}')}% MAE. Figure 3 shows the full trade-off as η grows. The curves are flat at "
+     "first: much of the disparity can be removed before the hit rate drops noticeably. Figure 4 shows the "
      "shares of flags and crime by income group.")
-figure(FIG / "tradeoff.png", 3.3, "Figure 2. Hit rate vs. low/high flag ratio as η grows (curve); grey markers "
+figure(FIG / "col_tradeoff.png", 3.2, "Figure 3. Hit rate vs. low/high flag ratio as η grows (curve); grey markers "
                                   "are baselines; the star is the chosen η.")
-figure(FIG / "flag_shares.png", 3.3, "Figure 3. Share of recorded crime and of flags by income group.")
+figure(FIG / "col_shares.png", 3.2, "Figure 4. Share of recorded crime and of flags by income group.")
 pr = [["Parameter", "Chicago", "NYC", "Seattle"],
       ["θs (own-cell offspring)", *(f"{P[c]['Hawkes']['theta_self']:.3f}" for c in C3)],
       ["θn (per neighbor)", *(f"{P[c]['Hawkes']['theta_neighbors']:.4f}" for c in C3)],
@@ -555,10 +647,11 @@ text("*What the model learned.* Table 6 lists the fitted parameters. Each crime 
      f"{j([P[c]['Hawkes']['mean_lag_weeks'] for c in C3], '{:.1f}')} weeks. Spillover to each neighbor is "
      "much weaker, so at the 500 m, weekly scale most near-repeat risk stays within the cell. The endemic-level "
      "coefficient is close to 1, so the background scales roughly in proportion to the cell's past-year level. "
-     "In the fair model, the penalty mainly raises the income coefficient (Table 6) and lowers the endemic-level "
-     "weight, with smaller changes to the race-share coefficients. The parity correction is therefore visible in "
+     "In the fair model, the penalty mainly raises the income coefficient (Table 6). In Chicago it also raises the "
+     "Black- and Hispanic-share coefficients, and the endemic-level weight falls in Chicago and NYC but rises "
+     "slightly in Seattle. The parity correction is therefore visible in "
      "named covariates rather than hidden in the ranking.")
-figure(FIG / "em_convergence.png", 2.6, "Figure 4. EM log-likelihood per cell-week (η = 0).")
+figure(FIG / "em_convergence.png", 2.2, "Figure 5. EM log-likelihood per cell-week (η = 0).")
 race_line = "; ".join(
     f"{CN[c]}: Black-majority cells flagged {100 * T['Hawkes'][c]['race_flag_rate'].get('black', 0):.1f}% → "
     f"{100 * T['FairHawkes'][c]['race_flag_rate'].get('black', 0):.1f}%, White-majority "
@@ -566,15 +659,16 @@ race_line = "; ".join(
     f"{100 * T['FairHawkes'][c]['race_flag_rate'].get('white', 0):.1f}%" for c in ["chicago", "nyc"])
 text(f"*Race groups.* The penalty uses income only, but it also changes flag rates by racial majority group "
      f"({race_line}), because income and race are correlated in these cities.")
+error_analysis()
 h2("Discussion")
 text("Three findings stand out. First, a model with a handful of interpretable parameters (background "
      "coefficients, two branching ratios and a decay) is as accurate as XGBoost and an LSTM on these data. Most "
      "of the forecastable signal is persistence and short-term self-excitation, which the Hawkes structure "
-     "captures directly. Second, fairness is cheap for *ranking* but not for *counts*: the hit rate barely moves, "
+     "captures directly, and most of the remaining error is chance. Second, fairness is cheap for *ranking* but not for *counts*: the hit rate barely moves, "
      "because many cells near the top-10% threshold have similar risk, so the penalty can reorder them at little "
-     "cost. MAE rises more, because the penalty shifts predicted counts between groups. Third, the chosen η "
+     "cost. Third, the chosen η "
      "depends on the city and on drift. In Chicago, low-income over-flagging was higher in 2019–2022 than in "
-     "2023–2025, so a rule based on all training years over-corrected (we first used that rule). Choosing η on "
+     "2023–2025, so a rule based on all training years over-corrected. Choosing η on "
      f"the most recent year reduces the problem, but Chicago still over-corrects slightly on 2024–2025 (over-"
      f"flagging {T['FairHawkes']['chicago']['OverFlag_low']:.2f}). A deployed system would need to re-tune η as "
      "the data change.")
@@ -587,14 +681,21 @@ text("*Limitations.* The labels are recorded crime, not true crime, so the penal
 # ================================================================== 6 CONCLUSIONS
 h1("Conclusions")
 text(f"We built an end-to-end, fairness-aware weekly crime forecasting system for three U.S. cities: automated "
-     f"collection and integration of seven public sources into {rows / 1e6:.2f} million cell-weeks, our own EM "
+     f"collection and integration of seven public sources into {rows / 1e6:.2f} million cell-weeks, an EM "
      "implementation of a spatio-temporal Hawkes process with a covariate background, an in-model fairness penalty "
      "with a data-driven choice of its weight, an evaluation against four baselines, and an interactive map. The "
      "model is as accurate as strong machine-learning baselines, and the penalty greatly reduces the over-flagging "
      "of low-income areas for a small loss in hit rate. Future work: penalize several group definitions at once "
      "(income and race shares), add event calendars and 311 service requests as triggers, use daily or "
-     "category-specific forecasts for violent crime, and study the feedback loop by simulating how flags change "
+     "category-specific forecasts for violent crime, try a negative binomial likelihood, and study the feedback loop by simulating how flags change "
      "future records.")
+
+# ================================================================== AI USE
+h1("Use of AI Assistance")
+text("We used Claude, an AI assistant from Anthropic, through the Claude Code tool [26]. Claude wrote most of the "
+     "code in the repository, including the Hawkes implementation in Appendix A, ran the experiments, and drafted the "
+     "text and figures of this report and the slides. We directed the work and take responsibility for its content. "
+     "The method follows the published work cited in Sections 2 and 4.")
 
 # ================================================================== REFERENCES
 para("References", "Heading 1")
@@ -638,17 +739,23 @@ refs = [
     "Hardt, M., Price, E., and Srebro, N. Equality of opportunity in supervised learning. In Proc. NeurIPS, 2016.",
     "Liu, C., and Rubin, D. B. The ECME algorithm: A simple extension of EM and ECM with faster monotone "
     "convergence. Biometrika, 81(4):633–648, 1994.",
+    "Anthropic. Claude, used through Claude Code, 2026. https://claude.com/claude-code.",
 ]
 for i, r in enumerate(refs, 1):
-    p = para(f"[{i}]  {r}", "Normal", size=7.5, space_after=1)
+    p = para(f"[{i}]  {r}", "Normal", size=7, space_after=0)
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
     p.paragraph_format.left_indent = Inches(0.22)
     p.paragraph_format.first_line_indent = Inches(-0.22)
 
 # ================================================================== APPENDIX (one-column section)
 cur["anchor"] = last
-para([("Appendix A. Our Hawkes EM implementation (src/hawkes.py)", {"b": True, "size": 11})], "Normal",
+para([("Appendix. Links to the prototype, code and data", {"b": True, "size": 11})], "Normal", space_after=4)
+para(f"Prototype web site: {SITE_URL}", space_after=2)
+para(f"Source code and processed data: {REPO_URL}", space_after=2)
+para("Notebook with a sample run of the final results: notebooks/final_results.ipynb in the repository", space_after=10)
+para([("Appendix A. Hawkes EM implementation (src/hawkes.py)", {"b": True, "size": 11})], "Normal",
      space_after=4)
-text("The core of our model, written by us in NumPy. The data preparation (src/data.py), baselines "
+text("The core of the model, in NumPy, written with AI assistance (Section 7). The data preparation (src/data.py), baselines "
      "(src/baselines.py), metrics (src/metrics.py) and experiment driver (src/run_experiments.py) are in the "
      f"repository: {REPO_URL}.")
 src = (ROOT / "src" / "hawkes.py").read_text()
