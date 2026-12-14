@@ -110,8 +110,8 @@ roles = {
 for row, (name, txt) in zip(tbl2.rows[1:3], roles.items()):
     row.cells[0].text, row.cells[1].text = name, txt
 remove(tbl2.rows[3]._tr)
-set_text(P_(24), "\tAditya Mittal:   --------------------------------------------------")
-set_text(P_(28), "\tBhaavya Koneru:   --------------------------------------------------")
+set_text(P_(24), "\tAditya Mittal:   Aditya Mittal   (typed signature, December 13, 2026)")
+set_text(P_(28), "\tBhaavya Koneru:   Bhaavya Koneru   (typed signature, December 13, 2026)")
 for i in (21, 22, 25, 26, 29, 30, 31, 32):  # fewer blank lines so the cover stays on one page
     remove(els[i])
 
